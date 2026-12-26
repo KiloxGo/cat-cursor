@@ -14,7 +14,7 @@ static class Still
     public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
+        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, flight: a.flight);
         if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
         if (!pic && !bones && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
@@ -34,7 +34,7 @@ static class Still
             }
             else
             {
-                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
+                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, s.CanFly && act == Act.idle ? GhostFlight.Hover : default);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
@@ -96,7 +96,7 @@ static class Still
             for (int k = 0; k < 8; k++) Put(Image(B[0], Act.walk, 0.2f, k * M.PI / 4, 1), k, 8);
             for (int k = 0; k < 8; k++) Put(Image(B[1], Act.walk, 0.2f, k * M.PI / 4, 1), k, 9);
             for (int k = 0; k < B.Length; k++) Put(Image(B[k], k < 8 ? Act.idle : Act.sit, scale: 1), k % 8, 10 + k / 8);
-            for (int k = 0; k < 4; k++) Put(Image(B[k + 6], Act.walk, 0.2f, -0.6f, 1), 4 + k, 11);
+            for (int k = 1; k < 4; k++) Put(Image(B[k + 6], Act.walk, 0.2f, -0.6f, 1), 4 + k, 11);
             for (int k = 0; k < 8; k++) Put(Image(B[k + 2], new[] { Act.sit, Act.sleep, Act.meow, Act.run }[k % 4], k % 4 == 2 ? 0.3f : 1.5f, scale: 1, bones: k == 7), k, 12);
             sheet.Save(path, ImageFormat.Png);
         }

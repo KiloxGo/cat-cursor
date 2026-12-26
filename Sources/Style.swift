@@ -18,9 +18,9 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots, suit, hood
+    case solid, tabby, tuxedo, patches, points, spots, suit, hood, ginger
     var id: Int { rawValue }
-    var label: String { ["Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots", "Hero suit and mask", "Hero suit and hood"][rawValue] }
+    var label: String { ["Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots", "Hero suit and mask", "Hero suit and hood", "Ginger stripes"][rawValue] }
 }
 
 enum Accessory: String, Codable, CaseIterable, Identifiable {
@@ -56,8 +56,16 @@ struct Style: Codable, Identifiable, Equatable {
     var word = "MEOW!"
     var emoji = "🐸"
     var imageFile: String? = nil
+    var lidDrop: Float? = nil
+    var browTilt: Float? = nil
+    var eyelids: Float { get { lidDrop ?? 0 } set { lidDrop = newValue } }
+    var eyebrows: Float { get { browTilt ?? 0 } set { browTilt = newValue } }
     var hero: Power? = nil          // optional, so styles saved before heroes existed still open
     var power: Power { get { hero ?? .none } set { hero = newValue == .none ? nil : newValue } }
+
+    var ghost: Bool? = nil
+    var canFly: Bool { ghost == true && pattern == .ginger && animal == .cat }
+    private static let gingerStyle = Style(id: "shoga_st", name: "SHOGA_ST", pattern: .ginger, fur: "F3A791", fur2: "F6ECEC", eye: "C95848", pupil: "532A31", pupilSize: 0.72, eyeSize: 1.02, outline: "814F51", outlineWidth: 0.29, inner: "EF7E9D", nose: true, accent: "F27A98", chub: 1.09, head: 1.03, ears: 0.85, tail: 0.94, fluff: 0.96)
 
     static let builtins: [Style] = [
         Style(id: "midnight"),
@@ -72,6 +80,8 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
         Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
         Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
+        gingerStyle,
+        { var s = gingerStyle; s.id = "shoga_ghost"; s.name = "SHOGA_ST Ghost"; s.ghost = true; return s }(),
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
         Style(id: "voltpaw", name: "Voltpaw", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "ZAP!", hero: .lightning),
         Style(id: "emberfox", name: "Emberfox", animal: .fox, pattern: .suit, fur: "E2642B", fur2: "2C2A33", eye: "FFFFFF", pupil: "1A0E0A", pupilSize: 0.75, eyeSize: 0.95, inner: "3A2019", nose: true, accent: "FF7A1A", accessory: .cape, accessoryColor: "E8352B", ears: 1.05, tail: 1.05, fluff: 2.6, word: "FWOOSH!", hero: .fire),
@@ -80,6 +90,8 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "duskclaw", name: "Duskclaw", animal: .cat, pattern: .hood, fur: "8D8797", fur2: "1E1B2B", eye: "7CF0B4", pupil: "10131A", pupilSize: 0.5, inner: "4A3F6B", accent: "7A4FE0", accessory: .cape, accessoryColor: "5038B0", word: "POOF!", hero: .shadow),
         Style(id: "novahound", name: "Novahound", animal: .dog, pattern: .suit, fur: "FFF4E2", fur2: "0F8B8D", eye: "FFFFFF", pupil: "1B110B", pupilSize: 0.78, outline: "CDB79C", inner: "A86A3D", nose: true, accent: "FFC933", accessory: .cape, accessoryColor: "F0569A", word: "TA-DA!", hero: .stars),
     ]
+    // Keep the icon, fallback and contact sheet independent of display order.
+    static let gallery = builtins.sorted { $0.pattern == .ginger && $1.pattern != .ginger }
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
     static func random() -> Style {

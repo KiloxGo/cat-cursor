@@ -4,9 +4,9 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 ![Characters running and talking](docs/demo.gif)
 
-**[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
+**[Download for Mac](https://github.com/KiloxGo/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+**[Download for Windows](https://github.com/KiloxGo/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
 
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
@@ -23,6 +23,12 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
 
+## Language / 语言
+
+Cat Cursor follows your system language by default. Choose **Language** from the menu bar or tray icon to switch between English and Simplified Chinese. The setting is remembered. Character names and speech stay as written.
+
+默认跟随系统语言。点按菜单栏或系统托盘里的 Cat Cursor 图标，在 **Language（语言）** 中选择 **简体中文** 即可立即切换。角色名和口头禅保持原样。
+
 ## Turning it off
 
 The app asks for no permissions and never goes online. On a Mac, to turn the cat off, press Control-Option-Command-C or use its menu bar icon. Quitting brings your normal arrow back.
@@ -35,9 +41,17 @@ Clicks, scrolling, purring and dizzy falls have soft sound effects, and each ani
 
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
-## 12 characters
+## 14 characters
 
 ![The built-in characters](docs/characters.png)
+
+**SHOGA_ST** is a fan-made preset inspired by ZUTOMAYO’s 《海馬成長痛》. It heads the built-in styles, followed by **SHOGA_ST Ghost**. Under **Face**, adjust the highlights, eyelids and brows to change its expression.
+
+![SHOGA_ST standing, sleeping, tapping and running](docs/SHOGA_ST.png)
+
+**SHOGA_ST Ghost** adds a flying form inspired by ZUTOMAYO’s 《Medianoche》. Move the mouse quickly across the screen to take off, then stop to land. In the editor, choose **Run** to preview flight and **Idle** to land. The original **SHOGA_ST** stays on the ground.
+
+![SHOGA_ST Ghost hovering and flying](docs/SHOGA_ST-Ghost.png)
 
 ## 6 superheroes (Mac only for now)
 

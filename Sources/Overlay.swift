@@ -153,7 +153,7 @@ final class Overlay: NSObject {
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
         let wasP = follower.pos
-        follower.step(dt, m)
+        follower.step(dt, m, ghost: model.current.canFly)
         if script == nil, let c = follower.cue { model.sound(c) }
 
         // Step aside while typing, like the normal pointer does.

@@ -63,12 +63,67 @@ struct Pose
     }
 }
 
+struct GhostFlight
+{
+    public float progress, lean, sway;
+    float burst, hold, recoil;
+    public float Amount => smooth(progress);
+    public float Bounce => recoil > 0 ? sin((0.24f - recoil) * 32) * (float)Math.Exp(-(0.24f - recoil) * 12) : 0;
+    public static GhostFlight Hover => new GhostFlight { progress = 1 };
+
+    public void Step(float dt, bool enabled, Act act, float speed, float gap, float turn)
+    {
+        if (!enabled) { this = default; return; }
+        bool free = act == Act.run || act == Act.walk || act == Act.idle;
+        burst = free && speed > 940 ? burst + dt : 0;
+        hold = max(0, hold - dt);
+        if (free && speed > 0 && (gap > 185 || (burst >= 0.05f && gap > 65)))
+            hold = max(hold, progress == 0 ? 0.44f : 0.24f);
+        else if (free && progress > 0 && speed > 520) hold = max(hold, 0.17f);
+        if (!free) hold = 0;
+        float was = progress;
+        progress = clamp01(progress + dt * (hold > 0 ? 5.5f : free ? -4.4f : -14));
+        lean += (smooth((speed - 180) / 1150) - lean) * (1 - (float)Math.Exp(-11 * dt));
+        sway += (clamp(turn / 7, -1, 1) - sway) * (1 - (float)Math.Exp(-7 * dt));
+        recoil = was > 0 && progress == 0 && free ? 0.24f : max(0, recoil - dt);
+        if (!free || hold > 0) recoil = 0;
+    }
+
+    public void Apply(ref Pose p, float heading, float time)
+    {
+        float g = Amount, flutter = sin(time * 5.2f), side = -cos(heading), crouch = Bounce * 9;
+        p.head.z -= crouch; p.chest.z -= crouch; p.hip.z -= crouch * 0.65f;
+        if (g <= 0) return;
+        float Mix(float a, float b) => a + (b - a) * g;
+        var head = new V3(12 + 14 * lean, 2 * sway, 91 - 6 * lean + 2.3f * flutter);
+        var chest = head + new V3(-3 - 6 * lean, -3 * sway, -21 + 2 * lean);
+        var hip = chest + new V3(-5 - 17 * lean, -9 * sway, -29 + 6 * lean);
+        p.lift *= 1 - g; p.squash *= 1 - g;
+        p.head = V3.Mix(p.head, head, g); p.chest = V3.Mix(p.chest, chest, g); p.hip = V3.Mix(p.hip, hip, g);
+        p.hipR = Mix(p.hipR, 16.5f); p.chestR = Mix(p.chestR, 17.2f);
+        p.headYaw = Mix(p.headYaw, 0.69f * side + 0.12f * sway);
+        p.headPitch = Mix(p.headPitch, 0.24f + 0.04f * flutter);
+        p.headRoll = Mix(p.headRoll, -0.19f * sway + 0.04f * flutter);
+        p.earBack *= 1 - g;
+        var reach = chest + new V3(20 + 6 * lean, 0, -14 + 6 * lean);
+        p.fl = V3.Mix(p.fl, reach + new V3(0, 12, 2 * flutter), g);
+        p.fr = V3.Mix(p.fr, reach - new V3(0, 12, 2 * flutter), g);
+        p.hl = V3.Mix(p.hl, hip, g); p.hr = V3.Mix(p.hr, hip, g);
+        p.tailBase = V3.Mix(p.tailBase, new V3(-11 - 13 * lean, 0, -17 + 12 * lean), g);
+        p.tailCurl = Mix(p.tailCurl, 0.065f + 0.04f * sin(time * 4));
+        p.tailSideCurl = Mix(p.tailSideCurl, -0.1f * sway);
+        p.tailSide = Mix(p.tailSide, 0.55f - 0.53f * lean + side * 0.14f - 0.5f * sway);
+        p.tailWave = Mix(p.tailWave, 0.13f);
+    }
+}
+
 /// Turns "what the cat is doing" into a pose, blending smoothly between moves.
 sealed class Animator
 {
     public Act act = Act.idle;
     public float t, time;
     public Pose pose = Pose.Rest;
+    public GhostFlight flight;
     Pose motion;                    // how fast every joint is moving
     public float turnRate, push;    // set by the follower: turning speed, and speeding up (+) or braking (-)
     public float heading = -2.3f;   // ground angle; 0 = right, -pi/2 = towards the viewer

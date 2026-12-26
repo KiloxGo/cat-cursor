@@ -113,7 +113,7 @@ sealed class Overlay
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps;
-                var was = follower.pos; follower.step(dt, m);
+                var was = follower.pos; follower.step(dt, m, model.Current.CanFly);
                 if (script == null && follower.cue is Act cue) model.Sound(cue);
                 if (follower.idle < 0.05) typing = false;
 

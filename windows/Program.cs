@@ -14,6 +14,7 @@ static class Program
     public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName;
     const string Id = @"Local\CatCursor.App";
     static Tray tray;
+    static Model model;
 
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
 
@@ -50,7 +51,7 @@ static class Program
             Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-            var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
+            model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
             model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
@@ -75,7 +76,10 @@ static class Program
     {
         try { File.AppendAllText(Path.Combine(Store.Folder, "errors.txt"), DateTime.Now + " " + e + "\n\n"); } catch (IOException) { }
         if (Interlocked.Exchange(ref told, 1) == 0 && Environment.GetEnvironmentVariable("CATCURSOR_DIR") == null)
-            MessageBox.Show("Cat Cursor had to stop: " + e.Message + "\n\nThe details are in " + Path.Combine(Store.Folder, "errors.txt"), "Cat Cursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        {
+            string L(string key) => Localization.Text(model?.set.language ?? Localization.SystemDefault, key);
+            MessageBox.Show(L("Cat Cursor had to stop: ") + e.Message + "\n\n" + L("The details are in ") + Path.Combine(Store.Folder, "errors.txt"), "Cat Cursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 }
 
@@ -103,14 +107,20 @@ sealed class Tray : NativeWindow, IDisposable
     }
     void Fill(ToolStripItemCollection l)
     {
-        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
+        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(model.L(t), null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
         l.Clear();
-        Add(model.set.enabled ? "Turn off" : "Turn on", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem("Style"); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
+        Add(model.set.enabled ? "Turn Off" : "Turn On", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
+        var styles = new ToolStripMenuItem(model.L("Style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
         foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
         l.Add(styles);
-        Add(overlay.HasYarn ? "Put the yarn away" : "Throw a ball of yarn", overlay.ToggleYarn, ok: model.set.enabled);
-        Add("Sound effects", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
+        Add(overlay.HasYarn ? "Put the Yarn Away" : "Throw a Ball of Yarn", overlay.ToggleYarn, ok: model.set.enabled);
+        Add("Sound effects", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds);
+        var languages = new ToolStripMenuItem(model.L("Language"));
+        void Choice(string code, string title) => languages.DropDownItems.Add(new ToolStripMenuItem(title, null, (s, e) => model.ChangeLanguage(code)) { Checked = model.set.language == code });
+        Choice(Localization.SystemDefault, model.L("System Default"));
+        Choice(Localization.Chinese, "简体中文");
+        Choice(Localization.English, "English");
+        l.Add(languages); l.Add(new ToolStripSeparator());
         Add("Customize…", OpenStudio); Add("Quit Cat Cursor", app.Shutdown);
     }
     public void OpenStudio()

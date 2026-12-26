@@ -76,6 +76,39 @@ struct Pose {
 
 enum EyeMode: Float { case open = 0, happy = 1, closed = 2, dizzy = 3 }
 
+/// Flight overlays locomotion, so landing never blocks a click or restarts the walk cycle.
+struct GhostFlight {
+    var progress: Float = 0
+    var lean: Float = 0
+    var sway: Float = 0
+    private var burst: Float = 0
+    private var hold: Float = 0
+    private var landing: Float = 1
+    var amount: Float { smooth(progress) }
+    var bounce: Float { landing < 0.24 ? sin(landing * 32) * exp(-landing * 12) : 0 }
+
+    static var hover: GhostFlight { var f = GhostFlight(); f.progress = 1; return f }
+
+    mutating func step(_ dt: Float, enabled: Bool, act: Act, speed: Float, gap: Float, turn: Float) {
+        guard enabled else { self = GhostFlight(); return }
+        let free = act == .run || act == .walk || act == .idle
+        burst = free && speed > 940 ? burst + dt : 0
+        hold = max(0, hold - dt)
+        if free && speed > 0 && (gap > 185 || (burst >= 0.05 && gap > 65)) {
+            hold = max(hold, progress == 0 ? 0.44 : 0.24)
+        } else if free && progress > 0 && speed > 520 {
+            hold = max(hold, 0.17)
+        }
+        if !free { hold = 0 }
+        let was = progress
+        progress = clamp01(progress + dt * (hold > 0 ? 5.5 : free ? -4.4 : -14))
+        lean += (smooth((speed - 180) / 1150) - lean) * (1 - exp(-11 * dt))
+        sway += (max(-1, min(1, turn / 7)) - sway) * (1 - exp(-7 * dt))
+        landing = was > 0 && progress == 0 && free ? 0 : min(1, landing + dt)
+        if !free || hold > 0 { landing = 1 }
+    }
+}
+
 /// Turns "what the cat is doing" into a pose, blending smoothly between moves.
 final class Animator {
     private(set) var act = Act.idle
@@ -83,6 +116,7 @@ final class Animator {
     private(set) var time: Float = 0
     private(set) var pose = Pose()
     private var motion = Pose.still  // how fast every joint is moving
+    var flight = GhostFlight()
     var turnRate: Float = 0          // set by the follower: turning speed, and speeding up (+) or braking (-)
     var push: Float = 0
     var heading: Float = -2.3        // ground angle; 0 = right, -pi/2 = towards the viewer

@@ -6,7 +6,7 @@ using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, picture }
-enum Pattern { solid, tabby, tuxedo, patches, points, spots }
+enum Pattern { solid, tabby, tuxedo, patches, points, spots, ginger = 8 }
 enum Accessory { none, collar, bow, santa }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
@@ -16,7 +16,7 @@ sealed class Style
     public Animal animal = Animal.cat;
     public Pattern pattern = Pattern.solid;
     public string fur = "050505", fur2 = "2A2A2A", eye = "E5B437", pupil = "050505";
-    public float pupilSize = 0.68f, eyeSize = 1;
+    public float pupilSize = 0.68f, eyeSize = 1, lidDrop, browTilt;
     public string outline = "FAFAF7";
     public float outlineWidth = 1;
     public string inner = "161616";
@@ -28,9 +28,15 @@ sealed class Style
     public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
 
     public static readonly string[] AnimalLabels = { "Cat", "Fox", "Bunny", "Bear", "Dog", "Picture / emoji" };
-    public static readonly string[] PatternLabels = { "Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots" };
+    // Values 6 and 7 are reserved for the Mac hero suits in shared styles.json files.
+    public static readonly Pattern[] Patterns = (Pattern[])Enum.GetValues(typeof(Pattern));
+    public static readonly string[] PatternLabels = { "Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots", "Ginger stripes" };
     public static readonly string[] AccessoryLabels = { "None", "Collar and bell", "Bow", "Santa hat" };
     public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
+
+    public bool ghost;
+    public bool CanFly => ghost && pattern == Pattern.ginger && animal == Animal.cat;
+    static Style Ginger(bool flight) => new Style { id = flight ? "shoga_ghost" : "shoga_st", name = flight ? "SHOGA_ST Ghost" : "SHOGA_ST", ghost = flight, pattern = Pattern.ginger, fur = "F3A791", fur2 = "F6ECEC", eye = "C95848", pupil = "532A31", pupilSize = 0.72f, eyeSize = 1.02f, outline = "814F51", outlineWidth = 0.29f, inner = "EF7E9D", nose = true, accent = "F27A98", chub = 1.09f, head = 1.03f, ears = 0.85f, tail = 0.94f, fluff = 0.96f };
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -45,7 +51,10 @@ sealed class Style
         new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
         new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
         new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
+        Ginger(false), Ginger(true),
     };
+    // Keep the icon, fallback and contact sheet independent of display order.
+    public static readonly Style[] Gallery = Builtins.OrderByDescending(s => s.pattern == Pattern.ginger).ToArray();
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 

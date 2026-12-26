@@ -18,6 +18,39 @@ static class SelfTest
     static Follower Fresh() { var f = new Follower { size = 0.72 }; f.jump(new P2(500, 500)); Go(1.5, f, (t, i) => At(500, 500)); return f; }
     static List<Act> Cues(double secs, Func<double, int, MouseSample> g) { var f = Fresh(); var l = new List<Act>(); for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); if (f.cue is Act a) l.Add(a); } return l; }
 
+    static void CheckGhost()
+    {
+        var ghost = Style.Builtins.Single(x => x.id == "shoga_ghost");
+        Check("SHOGA_ST Ghost survives editing", Style.FromJson(ghost.Copy().ToJson()).CanFly);
+        foreach (int hz in new[] { 30, 60, 120 })
+        {
+            var cat = Fresh();
+            bool valid = true, lifted = false, bounced = false;
+            for (int i = 1; i <= 2 * hz; i++)
+            {
+                double t = (double)i / hz;
+                double x = 500 + Math.Min(0.5, t) * 450 + Math.Max(0, Math.Min(t - 0.5, 0.55)) * 1450;
+                cat.step(1.0 / hz, At(x, 500), true);
+                var a = cat.anim;
+                if (t <= 0.5 && a.flight.Amount > 0) valid = false;
+                lifted |= a.flight.Amount == 1;
+                bounced |= a.flight.Bounce > 0;
+                var rig = Rig.Build(a.pose, ghost, a.heading, a.eyes, -1, a.time, flight: a.flight);
+                valid &= rig.prims.Count <= 100 && rig.prims.All(p => p.a.w > 0 && p.b.w > 0
+                    && !float.IsNaN(p.a.x) && !float.IsNaN(p.b.x));
+            }
+            Check($"SHOGA_ST Ghost run, fly and land at {hz} Hz", valid && lifted && bounced
+                && cat.anim.flight.Amount == 0 && M.sin(cat.anim.heading) < -0.5f);
+        }
+        var f = Fresh();
+        for (int i = 1; i <= 16; i++) f.step(1.0 / 60, At(500 + i * 30, 500), true);
+        var tap = At(980, 500); tap.leftClicks = 1;
+        f.step(1.0 / 60, tap, true);
+        Check("SHOGA_ST Ghost tap interrupts flight", f.anim.act == Act.leftPaw && f.anim.flight.Amount < 1);
+        f.step(1.0 / 60, tap);
+        Check("SHOGA_ST switching styles clears flight", f.anim.flight.Amount == 0);
+    }
+
     public static bool Logic(string path)
     {
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
@@ -50,10 +83,33 @@ static class SelfTest
         var broken = Sounds.Broken(); Check("every sound is there", broken.Length == 0, string.Join(" ", broken));
         f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); Go(1.5, f, (t, i) => At(900, 500)); Check("turns back to face you", M.abs(M.wrapAngle(f.anim.heading + 0.8f)) < 0.1f, f.anim.heading);
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
+        CheckGhost();
+        var ginger = Style.Builtins.Single(x => x.id == "shoga_st").Copy();
+        ginger.lidDrop = 0.25f; ginger.browTilt = -0.2f;
+        var saved = Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(ginger.ToJson())));
+        Check("SHOGA_ST saves expression", saved.Key == ginger.Key && ginger.pattern == Pattern.ginger);
+        Check("SHOGA_ST rig across all moves", Enum.GetValues(typeof(Act)).Cast<Act>().All(act =>
+        {
+            var anim = new Animator(); anim.play(act); anim.seek(0.18f);
+            var frame = Rig.Build(anim.pose, ginger, anim.heading + anim.spin, anim.eyes, -1, anim.time);
+            return frame.u.p1.x == 8 && frame.u.headF.w == ginger.lidDrop && frame.u.headL.w == ginger.browTilt
+                && frame.prims.Count > 0 && frame.prims.Count <= 100
+                && frame.prims.All(p => !float.IsNaN(p.a.x) && !float.IsNaN(p.b.x) && p.a.w > 0 && p.b.w > 0);
+        }));
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        Check("system language matching", Localization.Resolve("zh-Hans-CN") == Localization.Chinese && Localization.Resolve("zh-CN") == Localization.Chinese && Localization.Resolve("en-US") == Localization.English);
+        var labels = Acts.Labels.Concat(Style.AnimalLabels).Concat(Style.PatternLabels).Concat(Style.AccessoryLabels);
+        Check("Chinese editor and move labels", labels.All(t => Localization.Text(Localization.Chinese, t) != t));
+        Check("missing translations fall back to English", Localization.Text(Localization.Chinese, "untranslated") == "untranslated");
+        var a1 = new Model(); a1.Select("fox"); a1.ChangeLanguage(Localization.Chinese);
+        Check("SHOGA_ST presets precede Midnight", a1.All.Take(3).Select(x => x.id).SequenceEqual(new[] { "shoga_st", "shoga_ghost", "midnight" }));
+        Check("names and speech unchanged", a1.L("Fox") == "狐狸" && a1.Current.name == "Fox" && a1.Current.word == "YIP!");
+        a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model();
+        Check("language saved", b1.set.language == Localization.Chinese && b1.L("Style") == "外观");
+        b1.ChangeLanguage(Localization.English); Check("switch back to English", b1.L("Style") == "Style");
+        Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
         File.WriteAllText(path, log.ToString()); return ok;
     }
@@ -121,7 +177,9 @@ static class SelfTest
         var s = new Studio(model); s.Show(); Exception bad = null; app.DispatcherUnhandledException += (o, e) => { bad = e.Exception; e.Handled = true; };
         void Wait(double secs) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) }; t.Tick += (o, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
         Wait(1.5); s.Snap(Path.Combine(dir, "studio-style.png")); Shot(Path.Combine(dir, "studio-screen.png")); int steps = 0;
+        model.ChangeLanguage(Localization.Chinese); Wait(0.4); s.Snap(Path.Combine(dir, "studio-zh-Hans.png"));
         foreach (var now in s.ClickEverything()) { step = now; Wait(0.06); steps++; if (now == "cursor tab") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-cursor.png")); } if (now == "style Emoji") { Wait(0.4); s.Snap(Path.Combine(dir, "studio-emoji.png")); } if (bad != null) { Check(now, false, bad); break; } }
+        model.ChangeLanguage(Localization.English); Wait(0.2);
         Check("every button works", bad == null, steps + " presses");
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise()); Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad); File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;

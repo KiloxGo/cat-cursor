@@ -54,7 +54,18 @@ enum SelfTest {
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
+        check("system language matching", AppLanguage.resolve("zh-Hans-CN") == .chinese && AppLanguage.resolve("zh-CN") == .chinese && AppLanguage.resolve("en-US") == .english)
+        let labels = Act.allCases.map(\.label) + Animal.allCases.map(\.label) + Pattern.allCases.map(\.label) + Accessory.allCases.map(\.label) + Power.allCases.map(\.label)
+        check("Chinese editor and move labels", labels.allSatisfy { AppLanguage.chinese.text($0) != $0 })
+        check("missing translations fall back to English", AppLanguage.chinese.text("untranslated") == "untranslated")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            let localized = Model(), previous = localized.language
+            check("SHOGA_ST presets precede Midnight", localized.all.prefix(3).map(\.id) == ["shoga_st", "shoga_ghost", "midnight"])
+            localized.selected = "fox"; localized.language = .chinese
+            check("language saved, names and speech unchanged", Model().L("Fox") == "狐狸" && localized.current.name == "Fox" && localized.current.word == "YIP!")
+            localized.language = .english
+            check("switch back to English", localized.L("Style") == "Style")
+            localized.language = previous
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
@@ -62,6 +73,49 @@ enum SelfTest {
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
         }
+        if var ginger = Style.builtins.first(where: { $0.id == "shoga_st" }) {
+            ginger.eyelids = 0.25
+            ginger.eyebrows = -0.2
+            let saved = try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(ginger))
+            check("SHOGA_ST saves expression", saved == ginger && ginger.pattern == .ginger && ginger.power == .none)
+            check("SHOGA_ST rig across all moves", Act.allCases.allSatisfy { act in
+                let a = Animator()
+                a.play(act); a.seek(0.18)
+                let frame = buildRig(a.pose, style: ginger, heading: a.heading + a.spin, eyes: a.eyes, spinner: -1, time: a.time)
+                return frame.u.p1.x == 8 && frame.u.headF.w == ginger.eyelids && frame.u.headL.w == ginger.eyebrows
+                    && (1...100).contains(frame.prims.count) && frame.prims.allSatisfy { $0.a.x.isFinite && $0.b.x.isFinite && $0.a.w > 0 && $0.b.w > 0 }
+            })
+        } else { check("SHOGA_ST in gallery", false) }
+        if let ghost = Style.builtins.first(where: { $0.id == "shoga_ghost" }) {
+            let saved = try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(ghost))
+            check("SHOGA_ST Ghost survives editing", saved?.canFly == true && ghost.canFly)
+            for hz in [30, 60, 120] {
+                let cat = fresh(), dt = 1.0 / Double(hz)
+                var valid = true, lifted = false, bounced = false
+                for i in 1...(2 * hz) {
+                    let t = Double(i) * dt
+                    let x = 500 + min(0.5, t) * 450 + max(0, min(t - 0.5, 0.55)) * 1450
+                    cat.step(dt, at(x, 500), ghost: true)
+                    let a = cat.anim, g = a.flight.amount
+                    if t <= 0.5 && g > 0 { valid = false }
+                    lifted = lifted || g == 1
+                    bounced = bounced || a.flight.bounce > 0
+                    let rig = buildRig(a.pose, style: ghost, heading: a.heading, eyes: a.eyes,
+                                       spinner: -1, time: a.time, flight: a.flight)
+                    valid = valid && rig.prims.count <= 100 && rig.prims.allSatisfy {
+                        $0.a.w > 0 && $0.b.w > 0 && simd_length($0.a).isFinite && simd_length($0.b).isFinite
+                    }
+                }
+                check("SHOGA_ST Ghost run, fly and land at \(hz) Hz", valid && lifted && bounced && cat.anim.flight.amount == 0 && sin(cat.anim.heading) < -0.5)
+            }
+            f = fresh()
+            for i in 1...16 { f.step(1 / 60, at(500 + CGFloat(i) * 30, 500), ghost: true) }
+            var tap = at(980, 500); tap.leftClicks = 1
+            f.step(1 / 60, tap, ghost: true)
+            check("SHOGA_ST Ghost tap interrupts flight", f.anim.act == .leftPaw && f.anim.flight.amount < 1)
+            f.step(1 / 60, tap)
+            check("SHOGA_ST switching styles clears flight", f.anim.flight.amount == 0)
+        } else { check("SHOGA_ST Ghost in gallery", false) }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

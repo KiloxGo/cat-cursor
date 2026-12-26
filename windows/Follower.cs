@@ -30,7 +30,7 @@ sealed class Follower
     float wanted = -2.3f; bool dragging;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
-    public void step(double dt, MouseSample m)
+    public void step(double dt, MouseSample m, bool ghost = false)
     {
         clock += dt; cooldown -= dt; cue = null;
         var from = last ?? m.p; last = m.p;
@@ -59,13 +59,13 @@ sealed class Follower
         P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);
         var tail = trail ?? m.p; double px = m.p.x - tail.x, py = m.p.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
         trail = tail;
-        if (leash > reachLeash)
+        if (leash > reachLeash && moved > 0)
         {
             trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
             wanted = (float)Math.Atan2(py / 0.62, px);
         }
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
-        else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        else if (idle > (ghost && anim.flight.Amount > 0 ? 0.06 : 0.35) && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
         if (!locked)
         {
@@ -82,7 +82,7 @@ sealed class Follower
         gap = dist;
         if (!locked || dist > 260)
         {
-            double f = 1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt);
+            double f = 1 - Math.Exp(-(m.left ? 22.0 : 11.0 + (ghost ? 7 * anim.flight.Amount : 0)) * dt);
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second
@@ -125,6 +125,7 @@ sealed class Follower
 
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
+        anim.flight.Step((float)dt, ghost, anim.act, (float)(moved / dt), (float)err, anim.turnRate);
         anim.step((float)dt);
     }
     public void jump(P2 p) { pos = p; last = p; trail = null; }

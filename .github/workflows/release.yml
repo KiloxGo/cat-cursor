@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ['docs/releases/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: github.repository == 'KiloxGo/cat-cursor' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh --no-install
+      - run: |
+          codesign --verify --deep --strict "build/Cat Cursor.app"
+          lipo -verify_arch arm64 x86_64 "build/Cat Cursor.app/Contents/MacOS/CatCursor"
+          unzip -tq build/Cat-Cursor.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-release
+          path: build/Cat-Cursor.zip
+          if-no-files-found: error
+  windows:
+    if: github.repository == 'KiloxGo/cat-cursor' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build windows/CatCursor.csproj -c Release -o out
+      - run: Compress-Archive -LiteralPath 'out/Cat Cursor.exe' -DestinationPath Cat-Cursor-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: Cat-Cursor-Windows.zip
+          if-no-files-found: error
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-release'
+          merge-multiple: true
+          path: dist
+      - name: Publish both packages from the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' windows/CatCursor.csproj)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "CFBundleShortVersionString</key><string>$version</string>" build.sh
+          gh release create "v$version" dist/Cat-Cursor.zip dist/Cat-Cursor-Windows.zip \
+            --target "$GITHUB_SHA" --title "Cat Cursor v$version" --notes-file "docs/releases/v$version.md"
+          gh release view "v$version" --json url,assets --jq '{url, assets: [.assets[] | {name, size}]}'

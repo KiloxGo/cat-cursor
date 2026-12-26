@@ -28,7 +28,7 @@ final class Follower {
     private var reversals: [(at: Double, speed: Double)] = [], dirX: CGFloat = 0, runX: CGFloat = 0, runStart: Double = 0
     private var clock: Double = 0, cooldown: Double = 0, nextStretch = 14.0
 
-    func step(_ dt: Double, _ m: MouseSample) {
+    func step(_ dt: Double, _ m: MouseSample, ghost: Bool = false) {
         clock += dt; cooldown -= dt; cue = nil
         let from = last ?? m.p; last = m.p
         let dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y)
@@ -61,11 +61,11 @@ final class Follower {
         let to = CGPoint(x: m.p.x - pos.x, y: m.p.y - pos.y), dist = hypot(to.x, to.y)
         let tail = trail ?? m.p, pull = CGPoint(x: m.p.x - tail.x, y: m.p.y - tail.y), leash = hypot(pull.x, pull.y), reachLeash = 12 * k
         trail = tail
-        if leash > reachLeash {
+        if leash > reachLeash, moved > 0 {
             trail = CGPoint(x: m.p.x - pull.x / leash * reachLeash, y: m.p.y - pull.y / leash * reachLeash)
             wanted = atan2(Float(pull.y) / 0.62, Float(pull.x))
         }
-        else if idle > 0.35, !m.left, act != .fall, act != .purr {
+        else if idle > (ghost && anim.flight.amount > 0 ? 0.06 : 0.35), !m.left, act != .fall, act != .purr {
             // Settle facing the viewer, so the body never hides what the pointer is on for long.
             wanted = cos(wanted) <= 0 ? -2.35 : -0.8
         }
@@ -83,7 +83,7 @@ final class Follower {
         gap = dist
         var speed: CGFloat = 0
         if !locked || dist > 260 {
-            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 11.0) * dt))
+            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 11.0 + (ghost ? 7 * Double(anim.flight.amount) : 0)) * dt))
             pos.x += ex * f; pos.y += ey * f
             speed = err * f / CGFloat(dt)
         }
@@ -125,6 +125,8 @@ final class Follower {
 
         anim.gait = anim.act == .run ? Float(min(3.4, max(2, unit / 120))) : Float(min(2.6, max(1.1, unit / 55)))
         if m.scroll != 0 { anim.rollSpeed = max(4, min(16, Float(abs(m.scroll)) * 1.1 + 4)) * (m.scroll > 0 ? -1 : 1) }
+        anim.flight.step(Float(dt), enabled: ghost, act: anim.act, speed: Float(moved / dt),
+                         gap: Float(err), turn: anim.turnRate)
         anim.step(Float(dt))
     }
     func jump(to p: CGPoint) { pos = p; last = p }

@@ -43,19 +43,38 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
-        func add(_ t: String, _ a: Selector, _ on: Bool = false, key: String = "") { let i = NSMenuItem(title: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off; m.addItem(i) }
-        let t = NSMenuItem(title: model.enabled ? "Turn Off" : "Turn On", action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
+        func add(_ t: String, _ a: Selector, _ on: Bool = false, key: String = "") { let i = NSMenuItem(title: model.L(t), action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off; m.addItem(i) }
+        let t = NSMenuItem(title: model.L(model.enabled ? "Turn Off" : "Turn On"), action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
-        let styles = NSMenuItem(title: "Style", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: model.L("Style"), action: nil, keyEquivalent: ""), sub = NSMenu()
         for s in model.all { let i = NSMenuItem(title: s.name, action: #selector(pick(_:)), keyEquivalent: ""); i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off; let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g; sub.addItem(i) }
         styles.submenu = sub; m.addItem(styles)
         add(overlay.yarn.present ? "Put the Yarn Away" : "Throw a Ball of Yarn", #selector(yarn))
         m.items.last?.isEnabled = model.enabled
         add("Sound Effects", #selector(toggleSounds), model.sounds)
+        let languages = NSMenuItem(title: model.L("Language"), action: nil, keyEquivalent: ""), choices = NSMenu()
+        for language in AppLanguage.allCases {
+            let title: String
+            switch language {
+            case .system: title = model.L("System Default")
+            case .chinese: title = "简体中文"
+            case .english: title = "English"
+            }
+            let choice = NSMenuItem(title: title, action: #selector(changeLanguage(_:)), keyEquivalent: "")
+            choice.target = self; choice.representedObject = language.rawValue
+            choice.state = language == model.language ? .on : .off
+            choices.addItem(choice)
+        }
+        languages.submenu = choices; m.addItem(languages)
         m.addItem(.separator())
         add("Customize…", #selector(openStudio), key: ",")
         add("Quit Cat Cursor", #selector(quit), key: "q")
         m.autoenablesItems = false
+    }
+    @objc func changeLanguage(_ item: NSMenuItem) {
+        guard let code = item.representedObject as? String, let language = AppLanguage(rawValue: code) else { return }
+        model.language = language
+        buildMainMenu()
     }
     @objc func toggle() { model.enabled.toggle() }
     @objc func toggleSounds() { model.sounds.toggle(); model.sound(.meow) }
@@ -75,9 +94,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     private func buildMainMenu() {     // gives text fields copy/paste and the usual shortcuts
         let main = NSMenu(), a = NSMenuItem(), e = NSMenuItem(), w = NSMenuItem(); main.items = [a, e, w]
-        let am = NSMenu(); am.addItem(withTitle: "Hide Cat Cursor", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: "Quit Cat Cursor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
-        let em = NSMenu(title: "Edit"); for (t, s, k) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { em.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }; e.submenu = em
-        let wm = NSMenu(title: "Window"); wm.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
+        let am = NSMenu(); am.addItem(withTitle: model.L("Hide Cat Cursor"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: model.L("Quit Cat Cursor"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
+        let em = NSMenu(title: model.L("Edit")); for (t, s, k) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { em.addItem(withTitle: model.L(t), action: Selector(s), keyEquivalent: k) }; e.submenu = em
+        let wm = NSMenu(title: model.L("Window")); wm.addItem(withTitle: model.L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: model.L("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
         NSApp.mainMenu = main
     }
     private func registerHotKey() {

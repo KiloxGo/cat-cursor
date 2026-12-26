@@ -66,12 +66,27 @@ sealed class Studio : Window
     readonly CheckBox power; readonly Button bone, delete, tabStyle, tabCursor; readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>();
     WriteableBitmap frame; Surface canvas; TimeSpan last; string shown = "", listed = "", form = "";
 
+    // Only fixed controls live for the whole window. The right-hand form is rebuilt on demand.
+    readonly Dictionary<Button, string> captions = new Dictionary<Button, string>();
+    readonly TextBlock turnHint = new TextBlock { FontSize = 11.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+    readonly TextBlock shelfTitle = new TextBlock { FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+
+    void ApplyLanguage()
+    {
+        AutomationProperties.SetName(power, model.L("Cat cursor"));
+        turnHint.Text = model.L("Drag to turn");
+        shelfTitle.Text = model.L("Styles");
+        foreach (var pair in captions) pair.Key.Content = model.L(pair.Value);
+        Tab(tab);
+        Refresh();
+    }
+
     public Studio(Model m, int firstTab = 0)
     {
         model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor"; Width = 980; Height = 780; MinWidth = 880; MinHeight = 700; Background = Page; FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = Math.Max(980, SystemParameters.WorkArea.Width);
 
-        power = new CheckBox { Style = (System.Windows.Style)Look["switch"], VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(power, "Cat cursor");
+        power = new CheckBox { Style = (System.Windows.Style)Look["switch"], VerticalAlignment = VerticalAlignment.Center };
         power.Click += (o, e) => model.Toggle(power.IsChecked == true);
         var head = new DockPanel { Margin = new Thickness(20, 14, 20, 6) }; DockPanel.SetDock(power, Dock.Right); head.Children.Add(power); head.Children.Add(badge);
         head.Children.Add(new TextBlock { Text = "Cat Cursor", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
@@ -84,7 +99,7 @@ sealed class Studio : Window
         view.MouseMove += (o, e) => { if (!view.IsMouseCaptured) return; double x = e.GetPosition(view).X; anim.heading = M.wrapAngle(anim.heading + (float)(x - grab) * 0.014f); grab = x; };
         bone = Pill("Show bones", () => { bones = !bones; bone.Background = bones ? Gold : Card; });
         var corner = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
-        corner.Children.Add(new TextBlock { Text = "Drag to turn", FontSize = 11.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }); corner.Children.Add(bone);
+        corner.Children.Add(turnHint); corner.Children.Add(bone);
         var top = new Grid { Height = 326 }; top.Children.Add(view); top.Children.Add(corner);
         var wrap = new Rows { Margin = new Thickness(0, 12, 0, 0) };
         foreach (Act a in Enum.GetValues(typeof(Act))) { var b = Pill(Acts.Labels[(int)a], () => { Play(a); model.Sound(a); }); b.Margin = new Thickness(3); moves[a] = b; wrap.Children.Add(b); }
@@ -100,18 +115,22 @@ sealed class Studio : Window
         // The shelf of styles
         delete = Pill("Delete", AskDelete);
         var bar = new DockPanel { Margin = new Thickness(20, 12, 20, 8), LastChildFill = false };
-        bar.Children.Add(new TextBlock { Text = "Styles", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+        bar.Children.Add(shelfTitle);
         foreach (var b in new[] { delete, Pill("Copy this style", model.Duplicate), Pill("Surprise me", () => model.Add(Skin.Surprise())) }) { b.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
         shelf.Content = gallery; shelf.PreviewMouseWheel += (o, e) => { shelf.ScrollToHorizontalOffset(shelf.HorizontalOffset - e.Delta); e.Handled = true; };
         var foot = new StackPanel(); foot.Children.Add(bar); foot.Children.Add(shelf);
 
         var all = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); all.Children.Add(head); all.Children.Add(foot); all.Children.Add(mid); Content = all;
-        Play(Act.idle); Tab(tab); Refresh();
-        model.Changed += Refresh; model.Toggled += Refresh; CompositionTarget.Rendering += Tick;
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; CompositionTarget.Rendering -= Tick; canvas?.Dispose(); model.Save(); };
+        Play(Act.idle); ApplyLanguage();
+        model.LanguageChanged += ApplyLanguage; model.Changed += Refresh; model.Toggled += Refresh; CompositionTarget.Rendering += Tick;
+        Closed += (o, e) => { model.LanguageChanged -= ApplyLanguage; model.Changed -= Refresh; model.Toggled -= Refresh; CompositionTarget.Rendering -= Tick; canvas?.Dispose(); model.Save(); };
     }
 
-    static Button Pill(string t, Action a) { var b = new Button { Content = t, Style = (System.Windows.Style)Look["pill"] }; b.Click += (o, e) => a(); return b; }
+    Button Pill(string t, Action a)
+    {
+        var b = new Button { Style = (System.Windows.Style)Look["pill"] };
+        captions.Add(b, t); b.Click += (o, e) => a(); return b;
+    }
     void Play(Act a) { moves[act].Background = Card; act = a; moves[a].Background = Gold; anim.play(a, true); }
     void Tab(int i) { tab = i; tabStyle.Background = i == 0 ? Gold : Card; tabCursor.Background = i == 1 ? Gold : Card; form = ""; Fill(); panel.ScrollToTop(); }
 
@@ -119,6 +138,7 @@ sealed class Studio : Window
     {
         var now = ((RenderingEventArgs)e).RenderingTime; if (now == last || WindowState == WindowState.Minimized) return;
         float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(now - last).TotalSeconds, 0.001f, 0.05f); last = now;
+        anim.flight.Step(dt, model.Current.CanFly, act, act == Act.run ? 1400 : 0, 120, 0);
         anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt);
         if (act.Duration() != null && anim.finished) Play(Act.idle);
         double z = 436 / 240.0 * VisualTreeHelper.GetDpi(this).DpiScaleX; int w = (int)(240 * z), h = (int)(220 * z);
@@ -146,10 +166,10 @@ sealed class Studio : Window
 
     void Refresh()
     {
-        var s = model.Current; power.IsChecked = model.set.enabled; power.Content = model.set.enabled ? "On" : "Off";
+        var s = model.Current; power.IsChecked = model.set.enabled; power.Content = model.L(model.set.enabled ? "On" : "Off");
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
         if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Head(s, 64)); }
-        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
+        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Gallery).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
         if (listed != now)
         {
             listed = now; gallery.Children.Clear(); Button on = null;
@@ -167,7 +187,8 @@ sealed class Studio : Window
     void AskDelete()
     {
         var s = model.Current;
-        if (System.Windows.MessageBox.Show(this, "Delete “" + s.name + "”? You can't get it back.", "Delete style", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) model.Remove(s);
+        var prompt = model.L("Delete “{name}”?").Replace("{name}", s.name) + "\n" + model.L("You can't get it back.");
+        if (System.Windows.MessageBox.Show(this, prompt, model.L("Delete style"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) model.Remove(s);
     }
 
     // ---- the form on the right. It is only rebuilt when different rows are needed, so typing keeps its place.
@@ -175,16 +196,16 @@ sealed class Studio : Window
     void Fill()
     {
         var s = model.Current;
-        string need = tab == 1 ? "cursor" : $"{s.IsBuiltin} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
+        string need = tab == 1 ? "cursor" : $"{s.IsBuiltin} {s.animal} {s.pattern} {s.accessory == Accessory.none}";
         if (need != form) { form = need; side.Children.Clear(); updates.Clear(); if (tab == 0) StyleForm(s); else CursorForm(); }
         filling = true; foreach (var u in updates) u(s); filling = false;
     }
-    void Head(string t) => side.Children.Add(new TextBlock { Text = t, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 10, 0, 6) });
-    void Note(string t) => side.Children.Add(new TextBlock { Text = t, FontSize = 12, Foreground = Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6), LineHeight = 18 });
+    void Head(string t) => side.Children.Add(new TextBlock { Text = model.L(t), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 10, 0, 6) });
+    void Note(string t) => side.Children.Add(new TextBlock { Text = model.L(t), FontSize = 12, Foreground = Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6), LineHeight = 18 });
     void Row(string t, FrameworkElement e, double label = 92)
     {
-        var d = new DockPanel { Margin = new Thickness(0, 0, 0, 8), MinHeight = 24 }; var l = new TextBlock { Text = t, VerticalAlignment = VerticalAlignment.Center, Width = label };
-        AutomationProperties.SetName(e, t); e.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(l); d.Children.Add(e); side.Children.Add(d);
+        var d = new DockPanel { Margin = new Thickness(0, 0, 0, 8), MinHeight = 24 }; var l = new TextBlock { Text = model.L(t), VerticalAlignment = VerticalAlignment.Center, Width = label };
+        AutomationProperties.SetName(e, model.L(t)); e.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(l); d.Children.Add(e); side.Children.Add(d);
     }
     void Words(string t, Func<Style, string> get, Action<Style, string> put, int max = 40)
     {
@@ -193,7 +214,7 @@ sealed class Studio : Window
     }
     void Pick(string t, string[] names, Func<Style, int> get, Action<Style, int> put)
     {
-        var b = new ComboBox { ItemsSource = names, Padding = new Thickness(6, 3, 4, 3) }; b.SelectionChanged += (o, e) => { if (!filling && b.SelectedIndex >= 0) model.Edit(s => put(s, b.SelectedIndex)); };
+        var b = new ComboBox { ItemsSource = names.Select(model.L).ToArray(), Padding = new Thickness(6, 3, 4, 3) }; b.SelectionChanged += (o, e) => { if (!filling && b.SelectedIndex >= 0) model.Edit(s => put(s, b.SelectedIndex)); };
         updates.Add(s => b.SelectedIndex = get(s)); Row(t, b);
     }
     void Slide(string t, double lo, double hi, Func<Style, double> get, Action<Style, double> put)
@@ -211,7 +232,7 @@ sealed class Studio : Window
     sealed class Owner : System.Windows.Forms.IWin32Window { readonly Window w; public Owner(Window w) { this.w = w; } public IntPtr Handle => new System.Windows.Interop.WindowInteropHelper(w).Handle; }
     CheckBox Check(string t, Func<bool> get, Action<bool> put)
     {
-        var b = new CheckBox { Content = t, Margin = new Thickness(0, 0, 0, 10), VerticalContentAlignment = VerticalAlignment.Center }; b.Click += (o, e) => put(b.IsChecked == true);
+        var b = new CheckBox { Content = model.L(t), Margin = new Thickness(0, 0, 0, 10), VerticalContentAlignment = VerticalAlignment.Center }; b.Click += (o, e) => put(b.IsChecked == true);
         updates.Add(s => b.IsChecked = get()); side.Children.Add(b); return b;
     }
 
@@ -224,16 +245,23 @@ sealed class Studio : Window
         {
             Words("Emoji", x => x.emoji, (x, v) => { x.emoji = Last(v); x.imageFile = null; });
             Note("Press the Windows key and the full stop key (.) for the emoji list.");
-            var b = Pill("Use my own picture…", ChoosePicture); b.HorizontalAlignment = HorizontalAlignment.Left; b.Background = B("E4E4E2"); side.Children.Add(b);
+            var b = new Button { Content = model.L("Use my own picture…"), Style = (System.Windows.Style)Look["pill"], HorizontalAlignment = HorizontalAlignment.Left, Background = B("E4E4E2") };
+            b.Click += (o, e) => ChoosePicture(); side.Children.Add(b);
         }
         else
         {
-            Head("Coat"); Pick("Pattern", Skin.PatternLabels, x => (int)x.pattern, (x, i) => x.pattern = (Pattern)i);
+            Head("Coat"); Pick("Pattern", Skin.PatternLabels, x => Array.IndexOf(Skin.Patterns, x.pattern), (x, i) => x.pattern = Skin.Patterns[i]);
             Tint("Main colour", x => x.fur, (x, v) => x.fur = v);
             if (s.pattern != Pattern.solid || s.animal == Animal.bear) Tint("Second colour", x => x.fur2, (x, v) => x.fur2 = v);
             Tint("Inside of ears", x => x.inner, (x, v) => x.inner = v);
-            Head("Face"); Tint("Eyes", x => x.eye, (x, v) => x.eye = v); Tint("Pupils", x => x.pupil, (x, v) => x.pupil = v);
-            Slide("Eye size", 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide("Pupil size", 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
+            bool ginger = s.pattern == Pattern.ginger && s.animal == Animal.cat;
+            Head("Face"); Tint("Eyes", x => x.eye, (x, v) => x.eye = v); Tint(ginger ? "Facial lines" : "Pupils", x => x.pupil, (x, v) => x.pupil = v);
+            Slide("Eye size", 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide(ginger ? "Highlight size" : "Pupil size", 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
+            if (ginger)
+            {
+                Slide("Eyelid drop", -0.15, 0.55, x => x.lidDrop, (x, v) => x.lidDrop = (float)v);
+                Slide("Brow tilt", -0.4, 0.4, x => x.browTilt, (x, v) => x.browTilt = (float)v);
+            }
             if (s.animal == Animal.cat || s.animal == Animal.bunny || s.animal == Animal.bear) Check("Nose", () => model.Current.nose, v => model.Edit(x => x.nose = v));
             Head("Shape"); Slide("Body", 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide("Head", 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
             Slide("Ears", 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v); Slide("Tail", 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
@@ -247,10 +275,10 @@ sealed class Studio : Window
     static string Last(string v) { var e = System.Globalization.StringInfo.GetTextElementEnumerator(v); string l = ""; while (e.MoveNext()) { var t = e.GetTextElement(); l = l.EndsWith("\u200D") || t == "\uFE0F" || t == "\u200D" || t.StartsWith("\u200D") ? l + t : t; } return l; }
     void ChoosePicture()
     {
-        var d = new Microsoft.Win32.OpenFileDialog { Title = "Pick a picture. A PNG with a transparent background looks best.", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff" };
+        var d = new Microsoft.Win32.OpenFileDialog { Title = model.L("Pick a picture. A PNG with a transparent background looks best."), Filter = model.L("Pictures") + "|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff" };
         if (d.ShowDialog(this) != true) return;
         try { using (System.Drawing.Image.FromFile(d.FileName)) { } model.UsePicture(d.FileName); }
-        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException) { System.Windows.MessageBox.Show(this, "That picture can't be opened. Try a PNG or JPEG.", "Cat Cursor"); }
+        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException) { System.Windows.MessageBox.Show(this, model.L("That picture can't be opened. Try a PNG or JPEG."), "Cat Cursor"); }
     }
 
     void CursorForm()
@@ -264,7 +292,7 @@ sealed class Studio : Window
         Check("Step aside while I type", () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check("Nap when I'm away", () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
         Check("Sound effects", () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
         vol = Level("Volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
-        Check("Open when I sign in", () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, "Windows didn't allow that: " + e.Message, "Cat Cursor"); } Fill(); }); Line();
+        Check("Open when I sign in", () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, model.L("Windows didn't allow that: ") + e.Message, "Cat Cursor"); } Fill(); }); Line();
         Head("What it reacts to");
         Note("Click: taps with a paw\nDrag: pulls with both paws\nScroll: rolls up\nVolume keys: talks\nGentle shake: purrs\nHard shake: gets dizzy\nAn app opening: waits with you\nLeft alone: sits, then sleeps");
         Note("Ctrl + Alt + Shift + C turns the cat on or off from anywhere.");

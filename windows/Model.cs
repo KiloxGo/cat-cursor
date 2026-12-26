@@ -21,6 +21,7 @@ static class Store
 
 sealed class Settings
 {
+    public string language = Localization.SystemDefault;
     public string selected = "midnight";
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
@@ -34,6 +35,13 @@ sealed class Model
     public Style Current => now;                    // the cat's thread reads this, so a style is replaced, never changed in place
     public event Action Changed;                    // the style, or the list of styles
     public event Action Toggled;
+    public event Action LanguageChanged;
+    public string L(string key) => Localization.Text(set.language, key);
+    public void ChangeLanguage(string language)
+    {
+        if (set.language == language) return;
+        set.language = language; SaveSoon(); LanguageChanged?.Invoke();
+    }
     Timer saving;
 
     public Model()
@@ -46,7 +54,7 @@ sealed class Model
         now = Find();
     }
     Style Find() => custom.Concat(Style.Builtins).FirstOrDefault(x => x.id == set.selected) ?? Style.Builtins[0];
-    public IEnumerable<Style> All => Style.Builtins.Concat(custom);
+    public IEnumerable<Style> All => Style.Gallery.Concat(custom);
     void Touch() { now = Find(); SaveSoon(); Changed?.Invoke(); }
     public void Select(string id) { set.selected = id; Touch(); }
 

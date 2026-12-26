@@ -13,12 +13,17 @@ done
 for p in $pids; do wait $p; done
 lipo -create build/CatCursor-arm64 build/CatCursor-x86_64 -output "$APP/Contents/MacOS/CatCursor"
 
-for s in 16 32 128 256 512; do
-  "$APP/Contents/MacOS/CatCursor" --icon $s build/Cat.iconset/icon_${s}x${s}.png &
-  "$APP/Contents/MacOS/CatCursor" --icon $((s*2)) build/Cat.iconset/icon_${s}x${s}@2x.png &
-done
-wait
-iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset
+# Hosted macOS runners lack the Metal device needed for --icon.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  cp Resources/Cat.icns "$APP/Contents/Resources/Cat.icns"
+else
+  for s in 16 32 128 256 512; do
+    "$APP/Contents/MacOS/CatCursor" --icon $s build/Cat.iconset/icon_${s}x${s}.png &
+    "$APP/Contents/MacOS/CatCursor" --icon $((s*2)) build/Cat.iconset/icon_${s}x${s}@2x.png &
+  done
+  wait
+  iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset
+fi
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -31,14 +36,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>CatCursor</string>
     <key>CFBundleIconFile</key><string>Cat</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>1.4.0</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
 PLIST
+cp Localization/zh-Hans.json "$APP/Contents/Resources/"
 cp -R Sounds "$APP/Contents/Resources/"
 codesign --force --deep --sign - -r='designated => identifier "local.catcursor"' "$APP"
 ditto -c -k --keepParent "$APP" build/Cat-Cursor.zip

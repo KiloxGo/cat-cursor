@@ -7,6 +7,7 @@ final class Model: ObservableObject {
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
     private let file = Store.folder.appendingPathComponent("styles.json")
     @Published var custom: [Style] = [] { didSet { scheduleSave() } }
+    @Published var language: AppLanguage { didSet { d.set(language.rawValue, forKey: "language") } }
     @Published var selected: String { didSet { d.set(selected, forKey: "selected"); changed() } }
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
     @Published var size: Double { didSet { d.set(size, forKey: "size") } }
@@ -23,6 +24,7 @@ final class Model: ObservableObject {
 
     init() {
         d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
+        language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
@@ -32,7 +34,8 @@ final class Model: ObservableObject {
             else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }
         }
     }
-    var all: [Style] { Style.builtins + custom }
+    func L(_ key: String) -> String { language.text(key) }
+    var all: [Style] { Style.gallery + custom }
     var current: Style { custom.first { $0.id == selected } ?? Style.builtins.first { $0.id == selected } ?? Style.builtins[0] }
 
     /// Changing a built-in style makes a copy first, so the originals always stay.
@@ -47,7 +50,7 @@ final class Model: ObservableObject {
     func remove(_ s: Style) { custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
 
     func choosePicture() {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = "Pick a picture. A PNG with a transparent background looks best."
+        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = L("Pick a picture. A PNG with a transparent background looks best.")
         guard p.runModal() == .OK, let u = p.url else { return }
         let name = UUID().uuidString + "." + u.pathExtension
         do { try FileManager.default.copyItem(at: u, to: Store.folder.appendingPathComponent(name)); edit { $0.animal = .picture; $0.imageFile = name } }
