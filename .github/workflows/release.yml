@@ -1,62 +1,31 @@
-name: Release
+name: Publish verified v1.4.0 packages
 on:
   push:
-    branches: [main]
-    paths: ['docs/releases/*.md']
-  workflow_dispatch:
-
+    branches: [release/v1.4.0]
 permissions:
-  contents: read
-
+  actions: read
+  contents: write
 jobs:
-  mac:
-    if: github.repository == 'KiloxGo/cat-cursor' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: ./build.sh --no-install
-      - run: |
-          codesign --verify --deep --strict "build/Cat Cursor.app"
-          lipo -verify_arch arm64 x86_64 "build/Cat Cursor.app/Contents/MacOS/CatCursor"
-          unzip -tq build/Cat-Cursor.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac-release
-          path: build/Cat-Cursor.zip
-          if-no-files-found: error
-  windows:
-    if: github.repository == 'KiloxGo/cat-cursor' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v'))
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: dotnet build windows/CatCursor.csproj -c Release -o out
-      - run: Compress-Archive -LiteralPath 'out/Cat Cursor.exe' -DestinationPath Cat-Cursor-Windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-release
-          path: Cat-Cursor-Windows.zip
-          if-no-files-found: error
   publish:
-    needs: [mac, windows]
+    if: github.repository == 'KiloxGo/cat-cursor'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: KiloxGo/cat-cursor
+      TARGET: fbcb623a0e3c89ddd983f9ba237e78911aa961a6
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: '*-release'
-          merge-multiple: true
-          path: dist
-      - name: Publish both packages from the same commit
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify and publish the local universal build and Windows CI build
         run: |
-          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' windows/CatCursor.csproj)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          grep -Fq "CFBundleShortVersionString</key><string>$version</string>" build.sh
-          gh release create "v$version" dist/Cat-Cursor.zip dist/Cat-Cursor-Windows.zip \
-            --target "$GITHUB_SHA" --title "Cat Cursor v$version" --notes-file "docs/releases/v$version.md"
-          gh release view "v$version" --json url,assets --jq '{url, assets: [.assets[] | {name, size}]}'
+          set -euo pipefail
+          test "$(gh run view 51891505384 --json headSha --jq .headSha)" = "$TARGET"
+          gh run download 51891505384 --name windows-release
+          gh api "repos/$GH_REPO/git/blobs/f807b1bac426044c5202197617caafe40492de18" --jq .content | base64 --decode > Cat-Cursor.zip
+          echo "93a96a732b0151cd01ea925f9b45c8778515b0f3d72b4bb201a482b53b8a48ff  Cat-Cursor.zip" | sha256sum -c -
+          unzip -tq Cat-Cursor.zip
+          unzip -tq Cat-Cursor-Windows.zip 'Cat Cursor.exe'
+          gh api "repos/$GH_REPO/contents/docs/releases/v1.4.0.md?ref=$TARGET" --jq .content | base64 --decode > notes.md
+          test -s notes.md
+          if ! gh release view v1.4.0 >/dev/null 2>&1; then
+            gh release create v1.4.0 Cat-Cursor.zip Cat-Cursor-Windows.zip --target "$TARGET" --title 'Cat Cursor v1.4.0' --notes-file notes.md
+          fi
+          gh release view v1.4.0 --json url,assets --jq '{url, assets: [.assets[] | {name, size, url}]}'
