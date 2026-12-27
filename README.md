@@ -25,9 +25,9 @@ There is nothing else to install. The cat's icon sits next to the clock, and Con
 
 ## Language / 语言
 
-Cat Cursor follows your system language by default. Choose **Language** from the menu bar or tray icon to switch between English and Simplified Chinese. The setting is remembered. Character names and speech stay as written.
+Choose **Language** from the menu bar or tray icon to switch languages. Cat Cursor remembers your choice.
 
-默认跟随系统语言。点按菜单栏或系统托盘里的 Cat Cursor 图标，在 **Language（语言）** 中选择 **简体中文** 即可立即切换。角色名和口头禅保持原样。
+默认跟随系统语言。点按菜单栏或系统托盘里的 Cat Cursor 图标，在 **Language（语言）** 中选择 **简体中文** 即可立即切换。自定义角色名保持原样。
 
 ## Turning it off
 
@@ -40,6 +40,12 @@ The app asks for no permissions and never goes online. On a Mac, to turn the cat
 Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
 
 It also has a ball of yarn you can throw around the screen (in the same menu).
+
+## Toys
+
+![Batting yarn, stalking a wind-up mouse, swatting a feather, hugging a plush fish](docs/toys.png)
+
+Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
 
 ## 14 characters
 
@@ -61,11 +67,21 @@ Move fast or click to see their powers: lightning, fire, ice, earthquakes, shado
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
+## Your language
+
+![The language picker, where every language has its own meow](docs/languages.png)
+
+English, 简体中文, Français, 日本語 and Español. The app follows your computer, and the speech bubble at the top of its window changes it.
+
+Yours isn't there? Click the speech bubble, then **Create a language…**. You get a small text file to translate, and **Add a language…** puts it in the app right away. To share it with everyone, see [how to translate](Languages/README.md).
+
 ## Make your own
 
 Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or your own picture, or press **Surprise me**. The app's icons change to match.
 
-![The customize window](docs/make-your-own.png)
+The settings come in two designs, red yarn and golden cat parts. Switch between them at the top of the window.
+
+![The settings in both designs](docs/make-your-own.png)
 
 ## Build it yourself
 
@@ -79,6 +95,9 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 | `Follower.swift` | Reactions to the mouse |
 | `Style.swift` | The built-in characters |
 | `Powers.swift` | The superheroes' powers |
+| `Toys.swift` | The toys, and how they are played with |
+| `Play.swift` | The two designs of the settings, and the Mac menu |
+| `Lang.swift` | Languages, with one file each in `Languages/` |
 
 The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 

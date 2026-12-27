@@ -14,7 +14,6 @@ static class Program
     public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName;
     const string Id = @"Local\CatCursor.App";
     static Tray tray;
-    static Model model;
 
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
 
@@ -26,7 +25,7 @@ static class Program
         bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--icon");
         try
         {
-            if (After("--sheet") is string sheet) { Still.Sheet(sheet); return 0; }
+            if (After("--sheet") is string sheet) { Still.Sheet(sheet); Toys.Sheet(Path.ChangeExtension(sheet, null) + "-toys.png"); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;
@@ -51,7 +50,7 @@ static class Program
             Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-            model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
+            var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
             model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
@@ -76,10 +75,7 @@ static class Program
     {
         try { File.AppendAllText(Path.Combine(Store.Folder, "errors.txt"), DateTime.Now + " " + e + "\n\n"); } catch (IOException) { }
         if (Interlocked.Exchange(ref told, 1) == 0 && Environment.GetEnvironmentVariable("CATCURSOR_DIR") == null)
-        {
-            string L(string key) => Localization.Text(model?.set.language ?? Localization.SystemDefault, key);
-            MessageBox.Show(L("Cat Cursor had to stop: ") + e.Message + "\n\n" + L("The details are in ") + Path.Combine(Store.Folder, "errors.txt"), "Cat Cursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+            MessageBox.Show(Lang.L("error.stopped", "reason", e.Message) + "\n\n" + Lang.L("error.details", "file", Path.Combine(Store.Folder, "errors.txt")), "Cat Cursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 }
 
@@ -107,21 +103,20 @@ sealed class Tray : NativeWindow, IDisposable
     }
     void Fill(ToolStripItemCollection l)
     {
-        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(model.L(t), null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
+        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
         l.Clear();
-        Add(model.set.enabled ? "Turn Off" : "Turn On", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem(model.L("Style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
-        foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
+        Add(Lang.L(model.set.enabled ? "menu.off" : "menu.on"), () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
+        var styles = new ToolStripMenuItem(Lang.L("menu.style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
+        foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.Title.Replace("&", "&&"), Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
         l.Add(styles);
-        Add(overlay.HasYarn ? "Put the Yarn Away" : "Throw a Ball of Yarn", overlay.ToggleYarn, ok: model.set.enabled);
-        Add("Sound effects", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds);
-        var languages = new ToolStripMenuItem(model.L("Language"));
-        void Choice(string code, string title) => languages.DropDownItems.Add(new ToolStripMenuItem(title, null, (s, e) => model.ChangeLanguage(code)) { Checked = model.set.language == code });
-        Choice(Localization.SystemDefault, model.L("System Default"));
-        Choice(Localization.Chinese, "简体中文");
-        Choice(Localization.English, "English");
+        Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
+        Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds);
+        var languages = new ToolStripMenuItem(Lang.L("language.title"));
+        void Choice(string code, string title) => languages.DropDownItems.Add(new ToolStripMenuItem(title.Replace("&", "&&"), null, (s, e) => model.Speak(code)) { Checked = model.set.language == code });
+        Choice("", Lang.L("language.auto"));
+        foreach (var language in Lang.All) Choice(language.id, language.ToString());
         l.Add(languages); l.Add(new ToolStripSeparator());
-        Add("Customize…", OpenStudio); Add("Quit Cat Cursor", app.Shutdown);
+        Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), app.Shutdown);
     }
     public void OpenStudio()
     {
